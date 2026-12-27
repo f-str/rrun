@@ -11,6 +11,7 @@ use crate::invocations::{
 };
 use crate::ipc::ipc_execute;
 use crate::long_term_memory::{LongTermMemory, LongTermMemoryEntry};
+use crate::util::check_if_program_is_installed;
 
 pub const TERM_PREFIX: &str = "@";
 
@@ -150,6 +151,13 @@ pub fn exec(name: &String) -> io::Result<()> {
     exec_internal(name, &mut ltm)
 }
 
+fn has_executable(command: &str) -> bool {
+    command
+        .split_whitespace()
+        .next()
+        .is_some_and(|program| !program.starts_with('-') && check_if_program_is_installed(program))
+}
+
 fn exec_internal(name: &String, ltm: &mut LongTermMemory) -> io::Result<()> {
     let command = name;
 
@@ -162,10 +170,22 @@ fn exec_internal(name: &String, ltm: &mut LongTermMemory) -> io::Result<()> {
             .to_string();
     }
 
-    let cmd = if let Some(entry) = ltm.memory.get(&name) {
-        &entry.command
+    let entry = ltm.memory.get(&name);
+    let cmd = entry.map_or(command, |entry| &entry.command);
+
+    if cmd.starts_with(TERM_PREFIX) {
+        let config = Config::load()?;
+        ipc_execute(&config.terminal.format_cmd(cmd, &name))?;
     } else {
-        // If not present alreay insert add
+        ipc_execute(cmd)?;
+    }
+
+    if entry.is_none() {
+        // IPC only confirms dispatch. Let the shell handle aliases, but avoid
+        // recording unknown programs in either history file.
+        if !has_executable(&name) {
+            return Ok(());
+        }
         ltm.names.push(name.clone());
         ltm.memory.insert(
             name.clone(),
@@ -178,17 +198,6 @@ fn exec_internal(name: &String, ltm: &mut LongTermMemory) -> io::Result<()> {
         );
 
         ltm.store()?;
-        command
-    };
-
-    if cmd.starts_with(TERM_PREFIX) {
-        let config = Config::load()?;
-
-        let cmd = &config.terminal.format_cmd(cmd, &name);
-
-        ipc_execute(cmd)?;
-    } else {
-        ipc_execute(cmd)?;
     }
 
     add_new_invocation(name)?;
@@ -211,4 +220,24 @@ pub fn select_and_execute() -> io::Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_the_program_without_running_its_arguments() {
+        assert!(has_executable("  sh -c 'exit 1'"));
+        assert!(has_executable("/bin/sh -i"));
+        assert!(has_executable("sh | sh"));
+    }
+
+    #[test]
+    fn skips_empty_or_unknown_programs() {
+        assert!(!has_executable("  "));
+        assert!(!has_executable("/dev/null"));
+        assert!(!has_executable("rrun-missing-program-56 sh"));
+        assert!(!has_executable("-a sh"));
+    }
 }

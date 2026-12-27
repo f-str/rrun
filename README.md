@@ -14,10 +14,9 @@ _WIP_
 ## Getting Started
 
 ### First encounter
-When you first open `rrun`, no start commands are stored, but you can start directly to type commands/application names and rrun will execute them and remember them for the next time. 
-You could also enter commands with arguments or muliple commands.
-The default way of remembering the command/application is the full thing you entered.
-But you could rename that to a shorter version using the `edit-name` `rrun` subcommand.
+Type a command, including any arguments, to launch it. After dispatch, `rrun` remembers the full input if the first word (after an optional `@`) resolves to an executable on `PATH` or at the given path.
+Shell aliases and other commands that cannot be looked up this way are still sent to the window manager. Use `rrun add-command` to save them explicitly.
+Use `rrun edit-name` to give a saved command a shorter name.
 
 
 ### Launching commands in a terminal
