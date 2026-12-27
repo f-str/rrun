@@ -60,7 +60,7 @@ pub fn check_if_program_is_installed(program: &str) -> bool {
 
 pub fn get_user_shell() -> io::Result<String> {
     let passwd = read_from_file("/etc/passwd")?;
-    let username = whoami::username();
+    let username = whoami::username().map_err(io::Error::other)?;
     for line in passwd.lines() {
         if line.starts_with(&username) {
             let parts: Vec<&str> = line.split(":").collect();
